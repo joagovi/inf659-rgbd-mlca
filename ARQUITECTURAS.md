@@ -1,5 +1,8 @@
 # Arquitecturas probadas
 
+> **Alcance:** este documento cubre las arquitecturas y los experimentos hasta D-08. Los modelos con DINOv3 (D-19 en adelante) están en el cuaderno
+> [13](notebooks/13_fase_a_diseccion.ipynb), y las decisiones, en [`REGISTRO_D09_D25.md`](REGISTRO_D09_D25.md).
+
 Todas las variantes entrenadas en NYUv2 (40 clases): sus esquemas y un catálogo de qué cambia en cada
 experimento. Las figuras salen de `tools/figura_arquitecturas.py`, en español y en inglés, en PNG y PDF
 (`proposal/figs/arquitecturas_*`). La tabla del final sale de `tools/catalogo_experimentos.py`. Lo que dibujan es

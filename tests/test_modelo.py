@@ -47,6 +47,27 @@ def test_e1_ignora_la_profundidad(entrada):
 
 
 @torch.no_grad()
+@pytest.mark.parametrize("exp", ["E0d", "E0du"])
+def test_solo_profundidad_ignora_el_color(entrada, exp):
+    """D-09: la salida no depende del color y sí de la profundidad."""
+    x, p, v = entrada
+    m = construir(exp)
+    ref = m(x, p, v)
+    assert torch.equal(ref, m(torch.zeros_like(x), p, v))
+    assert not torch.equal(ref, m(x, torch.flip(p, (-1,)) * 1.3, v))
+
+
+@torch.no_grad()
+def test_e11du_al_inicio_es_e11d(entrada):
+    """D-12: misma semilla, misma red y la misma salida; solo cambia qué se entrena."""
+    x, p, v = entrada
+    a, b = aleatorizar_fusion(construir("E11d")), aleatorizar_fusion(construir("E11du"))
+    sa, sb = a.state_dict(), b.state_dict()
+    assert sa.keys() == sb.keys() and all(torch.equal(sa[k], sb[k]) for k in sa)
+    assert torch.equal(a(x, p, v), b(x, p, v))
+
+
+@torch.no_grad()
 @pytest.mark.parametrize("exp", ["E2", "E4", "E2c", "E3c", "E4c", "E4cf"])
 def test_al_inicio_la_fusion_es_e1(entrada, exp):
     """Fusión iniciada en cero y la misma inicialización de la cabeza con la misma semilla: logits iguales a E1."""
@@ -144,7 +165,11 @@ def test_opciones_invalidas_del_codificador(kw):
 @pytest.mark.parametrize("exp,esperado", [
     ("E1", {"evit.head"}), ("E2", {"evit.head", "fus"}), ("E4c", {"evit.head", "fus"}),
     ("E1u", {"evit.head", "evit.backbone.stages.3"}), ("E2u", {"evit.head", "fus", "evit.backbone.stages.3"}),
-    ("E4e", {"evit.head", "fus", "fus_cod", "evit.backbone.stages.3"})])
+    ("E4e", {"evit.head", "fus", "fus_cod", "evit.backbone.stages.3"}),
+    ("E0d", {"evit.head", "fus"}), ("E0du", {"evit.head", "fus", "defm.backbone.layer4"}),
+    ("E11du", {"evit.head", "fus", "fus_cod", "evit.backbone.stages.3", "defm.backbone.layer4"}),
+    ("E1dino", {"evit.head", "adapt", "dino.layer.3"}),                    # D-13: 4 capas en las pruebas
+    ("E11dino", {"evit.head", "fus", "fus_cod", "adapt", "dino.layer.3"})])
 def test_solo_se_entrena_lo_previsto(entrada, exp, esperado):
     x, p, v = entrada
     m = construir(exp)
@@ -159,6 +184,50 @@ def test_solo_se_entrena_lo_previsto(entrada, exp, esperado):
     assert all(any(n.startswith(e) for e in esperado) for n in con_grad)
     assert all(any(n.startswith(e) for n in con_grad) for e in esperado)
     assert not m.evit.backbone.training and (m.defm is None or not m.defm.training)   # BN de ADE20K, GN de DeFM
+    assert m.dino is None or not any(s.training for s in m.dino.modules())          # D-13: RoPE sin aumento
+
+
+@torch.no_grad()
+def test_e11dino_al_inicio_es_e1dino(entrada):
+    """D-13: con W y W' en cero, E11dino es su solo color (la misma inicialización de los adaptadores y la cabeza)."""
+    x, p, v = entrada
+    assert torch.equal(construir("E1dino")(x), construir("E11dino")(x, p, v))
+
+
+@torch.no_grad()
+def test_dinov3_por_capas_es_el_de_transformers(entrada):
+    """D-13: recorrer las capas a mano (para sacar las intermedias y sumar W'·P4) da lo mismo que
+    `DINOv3ViTModel.forward`, y el mapa de tokens tiene el orden de la convolución de parches."""
+    x, _, _ = entrada
+    m = construir("E1dino")
+    f = m.color(x, 3)
+    t = f["tokens3"]
+    for capa in m.dino.layer[m.capas_dino[1] + 1:]:
+        t = capa(t, position_embeddings=f["rope"])
+    assert torch.allclose(m.dino.norm(t), m.dino(pixel_values=x).last_hidden_state, atol=1e-6)
+    assert torch.equal(m.mapa_dino(m.dino.embeddings(x), x, norma=False), m.dino.embeddings.patch_embeddings(x))
+
+
+@torch.no_grad()
+def test_dinov3_da_a_la_cabeza_las_escalas_de_efficientvit(entrada):
+    """D-13: las tres entradas de la cabeza tienen la forma de las de EfficientViT y coinciden con C3/P4/C5 de DeFM."""
+    x, p, v = entrada
+    a, b = construir("E11d"), construir("E11dino")
+    fa, fb = a.color(x), b.color(x)
+    fd = rgbd.rasgos_defm(b.defm, p, v, "c3p4c5")
+    for c, d in b.pares:
+        assert fa[c].shape == fb[c].shape and fb[c].shape[-2:] == fd[d].shape[-2:], c
+    assert b.fus_cod.out_channels == b.dino.config.hidden_size
+
+
+@pytest.mark.parametrize("kw", [dict(fusion="mlca"), dict(fusion="concat", codificador="mlca", mascara="binaria"),
+                                dict(fusion="respaldo"), dict(fusion="rgb", entrenable=("stage3",)),
+                                dict(fusion="rgb", aux_prof=True)])
+def test_opciones_invalidas_con_dinov3(kw):
+    with pytest.raises(ValueError):
+        rgbd.RGBD(color="dinov3_vitl16", **kw)
+    with pytest.raises(ValueError):
+        rgbd.RGBD(color="dinov3_vitx16")
 
 
 @torch.no_grad()

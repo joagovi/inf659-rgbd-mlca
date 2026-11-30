@@ -1,4 +1,152 @@
-# Masked Linear Cross-Attention for Robust RGB-D Semantic Segmentation
+# Robustness from Training, Accuracy from Features: A Controlled Study of RGB-D Fusion for Indoor Semantic Segmentation
+
+Code, results and notebooks of the final project of *Deep Learning INF659* (MSc in Computer Science, Pontificia Universidad Católica del
+Perú, 2026-2). It started as a WAIMLAp 2026 poster on **masked linear cross-attention (MLCA)** for RGB-D fusion; the answer to that question was
+negative, and the study became one about where robustness and accuracy come from.
+
+**Team:** Mónica Abarca · Marshall Fernández · Joaquin Gonzalez Villarreal · Claudia Suárez.
+
+## What we found (NYUv2, 40 classes, test, 3 seeds)
+
+1. **RQ1 · Masking invalid depth inside linear attention does not make fusion robust; training with the failure does.** With modality dropout, a
+   zero-initialized sum beats MLCA by 1.4 to 2.0 mIoU points whenever depth is present and ties without it; dropout alone lifts the no-depth score
+   from 15.8 to 47.4. The official GeminiFusion checkpoint shows the same failure.
+2. **RQ2 · Accuracy comes from the RGB encoder.** DINOv3 ViT-S/16 adds +6.64 over EfficientViT-B1 and ViT-B/16 another +5.77. Of seven recipe changes,
+   the best one adds +0.88 (inconclusive).
+3. **RQ3 · With DINOv3-B and clean color, depth adds nothing measurable** (+0.22 [−0.44, +0.91] over the RGB-only control). **With degraded color it
+   does**: +0.74 [+0.36, +1.15] on average over 21 color degradations (raw depth), up to +3.2 under strong noise.
+
+| Model (mIoU %, mean of 3 seeds) | Params (M) | GFLOPs | Filled depth | Raw depth | 50 % holes | No depth |
+|---|---|---|---|---|---|---|
+| **base** · EfficientViT-B1 + DeFM, sum, no dropout (E11) | 16.7 | 31.8 | 51.06 | 47.71 | 33.39 | 15.75 |
+| EfficientViT-B1 + DeFM, dropout and color augmentation (E11da) | 16.7 | 31.8 | 51.87 | 50.91 | 45.30 | 47.84 |
+| **intermediate** · DINOv3 ViT-S/16 + DeFM (E11daS) | 34.5 | 105.2 | 58.51 | 57.73 | 56.38 | 57.31 |
+| DINOv3 ViT-B/16, RGB only (E1aB) | 86.7 | 262.0 | 64.06 | 64.06 | 64.06 | 64.06 |
+| **final** · DINOv3 ViT-B/16 + DeFM (E11daB) | 98.7 | 286.7 | **64.28** | **63.99** | **64.37** | **64.14** |
+| *GeminiFusion Swin-L (official weights)* | 369.2 | 1628.3 | 57.66 | 59.64 | 49.24 | 53.87 |
+| *DFormerv2-L (official weights)* | 95.5 | 273.6 | 57.93 | 57.91 | 57.88 | 57.86 |
+| *M2H-MX-L, RGB only (official weights)* | 353.5 | – | 66.05 | 66.05 | 66.05 | 66.05 |
+
+Published models run with their official NYUv2 weights in our protocol (480×640, single scale, no flip). We claim no state of the art. GFLOPs count two per
+multiply–add, with the same counter for all.
+
+![Base, intermediate and final model on the same three images as notebook 12](notebooks/figs/16_1_del_parcial.jpg)
+
+## Notebooks: one per phase, with their outputs
+
+| Phase of the assignment | Final version | Partial version, kept as it was |
+|---|---|---|
+| **A · Dissection**: parameters and FLOPs per block, intermediate features, receptive-field maps, latency and memory | [13_fase_a_diseccion](notebooks/13_fase_a_diseccion.ipynb) | [09_mlca_bloque](notebooks/09_mlca_bloque.ipynb) (the MLCA block), [10_nyuv2_huecos](notebooks/10_nyuv2_huecos.ipynb) (the holes of the raw depth) |
+| **B · Intervention**: RQ1 to RQ3, tables 1 and 2 recomputed, registered criteria, predictions against measurements | [14_fase_b_intervencion](notebooks/14_fase_b_intervencion.ipynb) | [11_e1_e2_nyuv2](notebooks/11_e1_e2_nyuv2.ipynb), [12_resultados](notebooks/12_resultados.ipynb) (D-06 to D-08) |
+| **C · Stress and honesty**: depth failures, color degradations, failure analysis, what did not work. SUN RGB-D: to be added | [15_fase_c_estres](notebooks/15_fase_c_estres.ipynb) | — |
+| **Segmentations**: what the base, the intermediate and the final model predict, and where they fail | [16_segmentaciones](notebooks/16_segmentaciones.ipynb) | appendix D of [12_resultados](notebooks/12_resultados.ipynb) |
+
+Notebooks and code are documented in Spanish. Notebooks 13 to 16 only read results; the scripts that produce them are in the table below.
+
+## Repository
+
+```
+REGISTRO_D09_D25.md    design log, second part: what was asked, predicted, measured and decided (D-09 to D-25)
+DECISIONES.md          design log, first part (D-01 to D-08)
+predicciones/          predictions written before each experiment, who wrote them, and how they compared
+LICENCIAS_TERCEROS.md  third-party code, weights and data, with their licenses
+ARQUITECTURAS.md       diagrams of every architecture up to D-08
+src/
+  rgbd.py              the RGB-D model: EfficientViT-B1 or DINOv3 + DeFM ResNet-18 + fusion
+  entrenar_rgbd.py     training and evaluation protocol; every experiment is one configuration
+  dinov3_timm.py       DINOv3 weights (timm conversion), with a gate that compares the output with timm's
+  mlca.py              the MLCA block
+  aumento_color.py     photometric color augmentation · color_adverso.py: the 21 color degradations (D-17)
+  dformer.py, dformerv2.py, geminifusion.py   ports of the published models, for evaluation only
+  nyuv2.py, efficientvit_seg.py, procedencia.py, estadistica.py, coste.py, …
+tools/
+  fase_a.py            everything notebook 13 shows · segmentaciones.py: everything notebook 16 shows
+  lectura_resultados.py, estilo_figuras.py   helpers of notebooks 13 to 16
+  criterio_d*.py       the registered decision rules · evaluar_color_d*.py: color degradations
+  evaluar_geminifusion.py, evaluar_geminifusion_cruda.py, evaluar_dformer.py   the published models in our protocol
+  cola_d*.sh           the exact commands of every experiment
+notebooks/             09–12 (partial) and 13–16 (final), with outputs
+tests/                 automated tests (CPU, synthetic data, no weights)
+auditoria/             D-06 audit
+proposal/              project proposal, WAIMLAp extended abstract and poster
+```
+
+## Reproduce
+
+```bash
+git clone https://github.com/joagovi/inf659-rgbd-mlca.git && cd inf659-rgbd-mlca
+python -m venv .venv                                          # Python 3.12
+.venv/Scripts/python.exe -m pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121
+git clone https://github.com/mit-han-lab/efficientvit.git third_party/efficientvit
+git -C third_party/efficientvit checkout de7d773
+```
+
+**Seeds.** Every training run fixes its seed (0, 1 and 2); every degraded depth or color image uses the image index as its seed, so all models see the same
+degradations. GPU training is not bitwise deterministic: two identical runs differ by up to ~0.7 mIoU.
+
+**Level 1 · no GPU, no data.** Run the tests, or recompute the tables from the stored results (release asset `resultados.zip`, unzipped at the root: it creates
+`runs/`):
+
+```bash
+pytest -q -m "not gpu"
+python tools/run_notebook.py notebooks/14_fase_b_intervencion.ipynb
+```
+
+Checked in a clean clone with only that file: notebooks 11 and 14 give the stored outputs, and 12 differs only in its first line, which counts the
+experiments found (the release also has those after D-08). Notebooks 13, 15 and 16 also show NYUv2 images, so they need the data of level 2.
+
+**Level 2 · NYUv2 and a GPU (4 GB).** Data, in `datos/nyuv2/` (not redistributed):
+
+- `nyu_depth_v2_labeled.mat`: http://horatio.cs.nyu.edu/mit/silberman/nyu_depth_v2/nyu_depth_v2_labeled.mat
+- `splits.mat`: http://horatio.cs.nyu.edu/mit/silberman/indoor_seg_sup/splits.mat
+- `classMapping40.mat`: https://github.com/ankurhanda/nyuv2-meta-data
+
+Pretrained weights (DeFM, EfficientViT-B1 and DINOv3 from timm) download themselves at pinned revisions and are checked against their SHA-256
+(`src/procedencia.py`).
+
+```bash
+python src/entrenar_rgbd.py --exp E11daS --lr 1e-3 --semilla 0   # train on the 795 images and evaluate on the 654 (~28 min, RTX 4060 Laptop)
+python tools/fase_a.py                                           # Phase A (5 min); needs cabeza.pt of E11, E11daS, E11daB and E1aB, seed 0
+python tools/segmentaciones.py                                   # segmentations and confusion matrices (3 min); same weights
+python src/coste.py --exps E11 E11daS E11daB --sufijo _mio       # parameters, FLOPs, latency and memory
+bash tools/cola_d24.sh                                           # the exact queue that produced the final model (hours)
+```
+
+**Level 3 · published models.** `tools/evaluar_dformer.py`, `tools/evaluar_geminifusion.py` and `tools/evaluar_geminifusion_cruda.py` need their official weights in
+`third_party/` (paths and SHA-256 in each file).
+
+## Predictions and AI assistance
+
+Code, analyses and much of the text were written with the help of Claude (Anthropic), as allowed by the course and declared in
+[`DECISIONES.md`](DECISIONES.md) and [`REGISTRO_D09_D25.md`](REGISTRO_D09_D25.md). **The AI also wrote the numerical predictions registered before each experiment from D-06
+on**, except the one the team wrote for D-08. The team wrote those of E1, E2, E4 and E5; D-03 to D-05 ran without registered predictions. Who wrote each one, and how it
+compared with the measurement, is in [`predicciones/LEEME.md`](predicciones/LEEME.md); 62 % of the registered figures fell inside their interval (notebook 14, section 6).
+
+Not in this repository yet, because the team ran them elsewhere: SUN RGB-D without retraining, the fine-tuning of GeminiFusion with degraded depth, and the team's Phase A
+predictions.
+
+## Licenses
+
+Third-party code, weights and data keep their own licenses: see [`LICENCIAS_TERCEROS.md`](LICENCIAS_TERCEROS.md). This work uses DINOv3; the fine-tuned layers derive from it. The
+license of our own code is still to be chosen by the team.
+
+## Key references
+
+Related work, with published NYUv2 results next to ours and where this work stands: [`proposal/TRABAJO_RELACIONADO.md`](proposal/TRABAJO_RELACIONADO.md) (Spanish).
+
+- H. Cai et al., *EfficientViT: Multi-scale linear attention for high-resolution dense prediction*, ICCV 2023.
+- M. Patel et al., *DeFM: Learning foundation representations from depth for robotics*, IEEE T-RO (conditionally
+  accepted), 2026. arXiv:2601.18923.
+- X. Ying and M. C. Chuah, *UCTNet: Uncertainty-aware cross-modal transformer network for indoor RGB-D semantic
+  segmentation*, ECCV 2022 (closest prior work: masks invalid depth inside a softmax self-attention).
+- C. Liao et al., *Benchmarking multi-modal semantic segmentation under sensor failures*, CVPR Workshops 2025.
+- N. Silberman et al., *Indoor segmentation and support inference from RGBD images*, ECCV 2012 (NYUv2).
+
+---
+
+# Project history: the first part (MLCA, D-01 to D-08)
+
+*What follows is the README of the partial delivery, unchanged. Its figures belong to the EfficientViT-B1 family; the final results are above.*
 
 **MLCA** fuses EfficientViT-B1 (RGB; frozen, or with only its last stage fine-tuned) and a frozen DeFM ResNet-18
 (depth) with a linear cross-attention that **excludes the pixels where the depth sensor gave no reading**. RGB
@@ -113,100 +261,3 @@ dropout on the raw depth, where about 31 % of the pixels have no reading:
 
 Pre-registered criterion (paired image bootstrap with Holm, same sign in the 3 seeds), all tables, mechanism and
 cost: [`notebooks/12_resultados.ipynb`](notebooks/12_resultados.ipynb) and [`DECISIONES.md`](DECISIONES.md).
-
-## Repository
-
-```
-proposal/      project proposal (Spanish), WAIMLAp extended abstract and poster (v2 draft and the team's version,
-               with what to change for the final one), figures
-src/
-  mlca.py              the MLCA block
-  rgbd.py              EfficientViT-B1 + DeFM ResNet-18 + fusion; DeFM preprocessing; depth conditions
-  nyuv2.py             NYUv2 reader (official .mat, raw and filled depth, 40 classes)
-  entrenar_rgbd.py     training and evaluation protocol
-  efficientvit_seg.py  EfficientViT-Seg loader with the official weights
-  procedencia.py       pinned DeFM commit, checkpoint SHA-256 and environment, stored in every result (D-06)
-  estadistica.py       statistics from the result files: mean ± SD, t intervals, paired differences, image bootstrap
-  coste.py             parameters, FLOPs, end-to-end latency and peak VRAM of the full network
-  diagnosticos_d06.py  MLCA diagnostics on the scene-level validation split
-notebooks/
-  09_mlca_bloque       the block on synthetic data: exact RGB path, exact hole exclusion, linear cost
-  10_nyuv2_huecos      the real holes of NYUv2 raw depth: how many, where, which classes, which scale
-  11_e1_e2_nyuv2       results of E1 and E2
-  12_resultados        results of D-06 to D-08: all tables, robustness figure, criterion, mechanism, cost
-tests/         106 automated tests (CPU with synthetic data and random weights; 2 GPU-only)
-auditoria/     D-06 audit: findings, coherence matrix, v2/v3 comparison, DeFM report, tables, plan, verification
-DECISIONES.md  decisions and predictions written before each experiment
-ARQUITECTURAS.md  diagrams of every tested architecture and the catalog of experiments with their results
-predicciones/  predictions for D-06 to D-08 (the AI's; for D-08 also the team's), written before each run, and
-               how they compared
-tools/         verificar_defm.py, huecos_efectivos.py, reproducir_historicos.py, cola_d06.sh, cola_d07.sh,
-               cola_d08.sh, criterio_d06.py (pre-registered criterion), figura_arquitecturas.py,
-               catalogo_experimentos.py, run_notebook.py
-```
-
-Code and notebooks are documented in Spanish.
-
-**Scripts produce the results; notebooks read and show them.** Training runs take 12–16 minutes each, so they
-are launched from the terminal with `src/entrenar_rgbd.py`, which applies the same protocol to every experiment
-(only `--exp` changes) and writes `runs/rgbd/<run>/resultado.json` with the mIoU per depth condition and per
-class. `11_e1_e2_nyuv2` only reads those files. Notebooks 09 and 10 compute without training (1–3 minutes).
-
-| File | Kind | Trains? | What it does |
-|---|---|---|---|
-| `src/entrenar_rgbd.py` | script | yes | Training, scene-level validation for the learning rate, final evaluation; `--reevaluar` adds new conditions to trained models |
-| `notebooks/09_mlca_bloque` | notebook | no | Checks of the MLCA block on synthetic data; frozen encoders' feature shapes |
-| `notebooks/10_nyuv2_huecos` | notebook | no | Real holes of NYUv2 raw depth |
-| `notebooks/11_e1_e2_nyuv2` | notebook | no | Tables and figures of E1 and E2 from `resultado.json` |
-| `notebooks/12_resultados` | notebook | no | Tables and figures of D-06 to D-08 from `resultado.json`, the criterion, the diagnostics and the cost (seconds) |
-
-## Reproduce
-
-```bash
-git clone https://github.com/joagovi/inf659-rgbd-mlca.git && cd inf659-rgbd-mlca
-python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121
-git clone https://github.com/mit-han-lab/efficientvit.git third_party/efficientvit
-git -C third_party/efficientvit checkout de7d773
-```
-
-Data (not versioned), in `datos/nyuv2/`:
-
-- `nyu_depth_v2_labeled.mat`: http://horatio.cs.nyu.edu/mit/silberman/nyu_depth_v2/nyu_depth_v2_labeled.mat
-- `splits.mat`: http://horatio.cs.nyu.edu/mit/silberman/indoor_seg_sup/splits.mat
-- `classMapping40.mat`: https://github.com/ankurhanda/nyuv2-meta-data
-
-DeFM code is loaded from `torch.hub` at a pinned commit (`leggedrobotics/defm:4849a36`) and both checkpoints from
-Hugging Face at pinned revisions, checked against their SHA-256, which is also stored in every `resultado.json`
-(`src/procedencia.py`). Then:
-
-```bash
-pytest -q                                                   # tests; no data or weights needed (D-06)
-python src/entrenar_rgbd.py --humo                          # smoke test: a few steps
-python src/entrenar_rgbd.py --barrido E2                    # learning rate on a scene-level validation split
-python src/entrenar_rgbd.py --exp E2 --lr 3e-4 --semilla 0  # train on the 795 images, evaluate on the 654
-python tools/run_notebook.py notebooks/11_e1_e2_nyuv2.ipynb
-```
-
-One run takes 12–16 minutes on an RTX 4060 Laptop GPU (8 GB).
-
-## Key references
-
-Related work, with published NYUv2 results next to ours and where this work stands: [`proposal/TRABAJO_RELACIONADO.md`](proposal/TRABAJO_RELACIONADO.md) (Spanish).
-
-- H. Cai et al., *EfficientViT: Multi-scale linear attention for high-resolution dense prediction*, ICCV 2023.
-- M. Patel et al., *DeFM: Learning foundation representations from depth for robotics*, IEEE T-RO (conditionally
-  accepted), 2026. arXiv:2601.18923.
-- X. Ying and M. C. Chuah, *UCTNet: Uncertainty-aware cross-modal transformer network for indoor RGB-D semantic
-  segmentation*, ECCV 2022 (closest prior work: masks invalid depth inside a softmax self-attention).
-- C. Liao et al., *Benchmarking multi-modal semantic segmentation under sensor failures*, CVPR Workshops 2025.
-- N. Silberman et al., *Indoor segmentation and support inference from RGBD images*, ECCV 2012 (NYUv2).
-
-## AI assistance
-
-Code and much of the text were written with the help of Claude (Anthropic), as allowed by the course and
-declared in [`DECISIONES.md`](DECISIONES.md). The team wrote its predictions before E1, E2, E4 and E5. D-03 to D-05
-ran without registered predictions, at the team's request. For D-06 and D-07 the team wrote none; the AI's
-predictions, written before each run ([`predicciones/`](predicciones/)), serve as the pre-registration. For D-08 the
-team also wrote one (MLCA would tie with the sum), which did not hold. The AI also drafted the analysis of D-06 to
-D-08, which the team reviews.

@@ -66,7 +66,9 @@ def cargar_efficientvit(variante="b1", dataset="ade20k", pesos=None):
         return P.pesos_aleatorios_fijos(m, lambda: getattr(evseg, f"efficientvit_seg_{variante}")(dataset=dataset),
                                         semilla=1)
     nombre = f"efficientvit_seg_{variante}_{dataset}.pt"
-    ruta = P.ruta_pesos(nombre, "RGBD_EVIT_PESOS", P.EVIT_HF_REPO, P.EVIT_HF_REVISION)
+    # D-19: RGBD_EVIT_PESOS es el archivo del B1; las demás variantes tienen su variable (RGBD_EVIT_B2_PESOS)
+    variable = "RGBD_EVIT_PESOS" if variante == "b1" else f"RGBD_EVIT_{variante.upper()}_PESOS"
+    ruta = P.ruta_pesos(nombre, variable, P.EVIT_HF_REPO, P.EVIT_HF_REVISION)
     P.registrar(nombre, ruta)
     m.load_state_dict(load_state_dict_from_file(ruta))
     return m

@@ -27,14 +27,15 @@ DECISION = {"E1": "v3", "E2": "v3", "E4": "v3", "E5": "v3", "E1u": "D-03", "E7":
             "E2u": "D-04", "E9": "D-04", "E10": "D-05", "E11": "D-05"}
 CONDICIONES = ("completa", "cruda", "aleatoria_50", "sin")
 MASCARA = {"binaria": "binaria", "ninguna": "sin máscara", "fraccional": "fraccional"}
+MAESTRO = {"m2hmx": "M2H-MX-L", "gf": "GeminiFusion"}
 
 
 def decision(e, c):
-    return DECISION.get(e) or (re.search(r"D-0\d", c.familia) or ["D-06"])[0]
+    return DECISION.get(e) or (re.search(r"D-\d\d", c.familia) or ["D-06"])[0]
 
 
 def esquema(c):
-    if c.aux:
+    if c.aux and not c.maestro:     # D-16: los destilados tienen la arquitectura de E11d
         return "D"
     if c.fusion in ("rgb", "respaldo"):
         return {"rgb": "A", "respaldo": "E"}[c.fusion]
@@ -53,7 +54,7 @@ def codificador(c):
 
 
 def al_entrenar(c):
-    if c.aux:
+    if c.aux and not c.maestro:
         return "rellenada, como objetivo"
     if c.fusion == "rgb":
         return "—"
@@ -62,6 +63,8 @@ def al_entrenar(c):
         partes.append("huecos simulados")
     if c.dropout:
         partes.append(f"dropout {c.dropout:g}")
+    if c.maestro:                   # D-16
+        partes.append(f"destilación de {MAESTRO[c.maestro]}")
     return " + ".join(partes)
 
 

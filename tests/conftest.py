@@ -20,6 +20,7 @@ os.environ.setdefault("RGBD_DATOS_SINTETICOS", "1")
 os.environ.setdefault("RGBD_SIN_PESOS", "1")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("RGBD_DEV", "cpu")
+os.environ.setdefault("RGBD_DINOV3_PEQUENO", "1")       # D-13: un DINOv3 diminuto, con la misma estructura
 os.environ.setdefault("RGBD_RUNS", tempfile.mkdtemp(prefix="rgbd_pruebas_"))
 os.environ.setdefault("PYTHONWARNINGS", "ignore")
 

@@ -44,10 +44,37 @@ PARES = [("E2", "E1", "añadir profundidad (P3-P5)"), ("E4", "E2", "MLCA frente 
          ("E2c", "E1", "profundidad, rasgos corregidos"), ("E4c", "E3c", "efecto de la máscara sin dropout"),
          ("E4cd", "E3cd", "efecto de la máscara con dropout"), ("E3cd", "E3c", "efecto del dropout sin máscara"),
          ("E4cd", "E4c", "efecto del dropout con máscara"), ("E4cf", "E4c", "máscara fraccional frente a binaria"),
-         ("E4cf", "E4", "rasgos corregidos, misma máscara fraccional")]
+         ("E4cf", "E4", "rasgos corregidos, misma máscara fraccional"),
+         ("E11dm", "E11d", "destilación de M2H-MX-L (D-16)"), ("E11dg", "E11d", "destilación de GeminiFusion (D-16)"),
+         ("E11dm", "E11dg", "maestro de color frente a maestro RGB-D (D-16)"),
+         ("E11da", "E11d", "aumento del color (D-18)"), ("E11dd", "E11d", "dropout del color (D-18)"),
+         ("E11dda", "E11d", "aumento y dropout del color (D-18)"),
+         ("E11dda", "E11dd", "aumento del color, con dropout del color (D-18)"),
+         ("E11dda", "E11da", "dropout del color, con aumento del color (D-18)"),
+         ("E11daS", "E11da", "DINOv3 ViT-S/16 como codificador de color (D-19)"),
+         ("E11daB2", "E11da", "EfficientViT-B2, el control de tamaño (D-19)"),
+         ("E11daS", "E11daB2", "DINOv3 ViT-S/16 frente a EfficientViT-B2 (D-19)"),
+         ("E11daSc", "E11daS", "DINOv3 congelado frente a ajustado (D-19)"),
+         ("E11daSu", "E11daS", "DeFM ajustado, con DINOv3 (D-19)"),
+         ("E11daSr", "E11daS", "entrenar con la cruda, con DINOv3 (D-20)"),
+         ("E11daSd", "E11daS", "dropout del color, con DINOv3 (D-20)"),
+         ("E11daSrd", "E11daS", "cruda y dropout del color, con DINOv3 (D-20)"),
+         ("E11daSrd", "E11daSr", "dropout del color, entrenando con la cruda (D-20)"),
+         ("E11daSrd", "E11daSd", "entrenar con la cruda, con dropout del color (D-20)"),
+         ("E11daS", "E1aS", "la profundidad sobre DINOv3 ViT-S/16 (D-21)"),
+         ("E11daSr", "E1aS", "la profundidad sobre DINOv3 ViT-S/16, entrenando con la cruda (D-21)"),
+         ("E11daB", "E11daS", "DINOv3 ViT-B/16 en lugar del ViT-S/16 (D-24)"),
+         ("E11daBer", "E11daSer", "DINOv3 ViT-B/16 en lugar del ViT-S/16, con la cruda y la escala amplia (D-24)"),
+         ("E11daB", "E1aB", "la profundidad sobre DINOv3 ViT-B/16 (D-25)"),
+         ("E11daBer", "E1aB", "la profundidad sobre DINOv3 ViT-B/16, entrenando con la cruda (D-25)"),
+         ("E11daS14", "E11daS", "DeFM ViT-S/14 en lugar de DeFM ResNet-18 (D-26)")]
 
 
 def lr_elegida(runs, exp):
+    cfg = EXPERIMENTOS.get(exp)
+    if cfg is not None and cfg.lr_de and not cfg.aux:      # D-18: sin barrido, la lr elegida para `lr_de`
+        clave, _ = lr_elegida(runs, cfg.lr_de)
+        return ((clave[0], None), {}) if clave else (None, {})
     val = {}
     for r in runs.glob(f"val_{exp}_lr*_s0/resultado.json"):
         o = json.loads(r.read_text(encoding="utf-8"))
@@ -205,6 +232,9 @@ def tablas(runs):
     L += ["", "## 6. Barridos de lr en la validación por escenas (profundidad completa, semilla 0)", "",
           "| exp | lr → mIoU | elegida | ¿en un extremo? |", "|---|---|---|---|"]
     for e, v in exps.items():
+        if not v["validacion"]:                                 # D-18: sin barrido
+            L.append(f"| {e} | sin barrido: la lr elegida para {EXPERIMENTOS[e].lr_de} | {v['lr']:g} | — |")
+            continue
         claves = sorted(v["validacion"], key=str)
         if len({l for l, _ in claves}) > 1:                     # se barrió la lr
             barr, eleg = sorted(l for l, _ in claves), v["lr"]

@@ -1,0 +1,32 @@
+{
+ "variante": "dinov3_vits16",
+ "modelo_timm": "vit_small_patch16_dinov3",
+ "fecha": "2026-11-13",
+ "timm": "1.0.30",
+ "torch": "2.5.1+cu121",
+ "transformers": "4.57.6",
+ "pesos_sha256": "2a1ec16ae28ffa07bc0ead0241ee7df9fc26451fe6f9f839b7b3afa0a906b040",
+ "referencia": "dinov3_vits16_timm.npz",
+ "referencia_sha256": "5d1751fbca90d664dcaae6cfec20a09fc38267d9be5b42280c1e271bd0981704",
+ "tolerancia": 0.001,
+ "capas_desde_1": [
+  6,
+  9,
+  12
+ ],
+ "nota": "Salidas de timm (capas con la LayerNorm final, todos los tokens) sobre la entrada sintética de dinov3_timm.entrada_referencia, en CPU y float32. Los errores son los del modelo convertido frente a timm en vivo, al generar la referencia.",
+ "error_relativo_en_vivo": {
+  "96x128": {
+   "capa_6": 7.409600043108227e-07,
+   "capa_9": 1.092614417669861e-06,
+   "capa_12": 7.375113505529528e-07,
+   "salida_final": 7.375113505529528e-07
+  },
+  "480x640": {
+   "capa_6": 1.706593504804793e-06,
+   "capa_9": 1.9756061871913785e-06,
+   "capa_12": 1.264711691027634e-06,
+   "salida_final": 1.264711691027634e-06
+  }
+ }
+}
