@@ -92,6 +92,9 @@ pytest -q -m "not gpu"
 python tools/run_notebook.py notebooks/14_fase_b_intervencion.ipynb
 ```
 
+Checked in a clean clone with only that file: notebooks 11 and 14 give the stored outputs, and 12 differs only in its first line, which counts the
+experiments found (the release also has those after D-08). Notebooks 13, 15 and 16 also show NYUv2 images, so they need the data of level 2.
+
 **Level 2 · NYUv2 and a GPU (4 GB).** Data, in `datos/nyuv2/` (not redistributed):
 
 - `nyu_depth_v2_labeled.mat`: http://horatio.cs.nyu.edu/mit/silberman/nyu_depth_v2/nyu_depth_v2_labeled.mat
