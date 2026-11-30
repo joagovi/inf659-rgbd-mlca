@@ -22,6 +22,51 @@ Protocolo, igual para todos los experimentos:
   0.3); E4cf y E4cfd, con máscara fraccional, son la ablación del tipo de máscara. Dentro de cada par solo cambia
   la máscara. El dropout y los huecos usan un generador propio, así que el orden de los datos y el aumento son
   los mismos con y sin dropout.
+- Solo profundidad (D-09, después del cierre): E0d (DeFM congelado; la cabeza lee W·f_prof en las tres escalas y el
+  color no entra), E0dr (E0d entrenado con la cruda, como E11r) y E0du (E0d con la última etapa del ResNet de DeFM
+  ajustada, con la lr 10 veces menor, como E1u).
+- D-12 (después del cierre): E11du, E11d con la última etapa del ResNet de DeFM también ajustada, con la misma lr
+  reducida que la del color.
+- D-13 (después del cierre): E11dino, E11d con DINOv3 ViT-L/16 como codificador de color en lugar de EfficientViT-B1
+  (`rgbd.RGBD`, `color`): se ajusta el último cuarto de sus capas con la lr reducida, y lo demás es igual. E1dino es
+  su solo color (referencia opcional). Por espacio en disco, sus corridas borran estado.pt al terminar y las de la
+  validación no guardan cabeza.pt (el estado de E11dino ocupa ~0.9 GB).
+- D-16 (después del cierre): E11dm, E11d destilado de M2H-MX-L (`maestros`). La pérdida es
+  (1 − α)·CE + α·T²·KL(maestro ‖ alumno), con los logits del maestro sobre las imágenes de entrenamiento (su entrada
+  limpia) llevados al cuadro aumentado (`aumentar`, `extra`). α va en `aux` y se barre con la lr elegida para E11d,
+  con la regla del extremo sobre `ESCALA_ALFA`; T está fijo. Los mismos lotes, aumento y dropout que E11d por
+  semilla; con α = 0, E11d exacto. E11dg (rama opcional): el maestro es GeminiFusion con la cruda.
+- D-18 (después del cierre): E11d entrenado para el color degradado, en un factorial 2×2 con E11d. E11da: aumento
+  fotométrico del color (`aumento_color`, el de MMSegmentation), con su propio generador. E11dd: dropout del color,
+  el 30 % de las muestras sin color (entrada normalizada a 0), nunca a la vez que sin profundidad: sale del mismo
+  número al azar que el dropout de la profundidad (sin profundidad si u < 0.3; sin color si 0.3 ≤ u < 0.6), así que
+  la profundidad que se quita es la de E11d. E11dda: las dos cosas. Sin barrido: la lr elegida para E11d (`lr_de`).
+  Los mismos lotes, aumento geométrico y dropout de la profundidad que E11d por semilla.
+- D-19 (después del cierre): E11da con otro codificador de color, pensando en el robot. E11daS: DINOv3 ViT-S/16 con
+  los pesos convertidos por timm (`dinov3_timm`, con su compuerta); la cabeza del B1 lee sus capas 6, 9 y 12 y se
+  ajustan las capas 10 a 12 con la lr reducida. E11daB2: el control de tamaño, EfficientViT-B2 de ADE20K con su
+  cabeza. Lo demás, como E11da (el aumento del color incluido), pero la lr se barre, porque la red cambia. Como en
+  D-13, sus corridas borran estado.pt al terminar y las de la validación no guardan cabeza.pt.
+- D-20 (después del cierre): E11daS para el sensor y el color que fallan, en un factorial 2×2 con E11daS. E11daSr:
+  entrenado con la profundidad cruda, como E11r (D-08). E11daSd: dropout del color, como E11dda (D-18). E11daSrd: las
+  dos cosas. Sin barrido: la lr elegida para E11daS (`lr_de`).
+- D-21 (después del cierre): E1aS, solo color con DINOv3 ViT-S/16: E11daS sin DeFM ni sumas, con las capas 10 a 12
+  ajustadas y el aumento del color. Con su propio barrido de lr, para no perjudicar a la referencia.
+- D-22 (después del cierre): siete cambios de receta sobre E11daS, uno por variante, para cribar en la validación:
+  escala del aumento U(0.5, 2.0) con relleno (E11daSe), drop path en las capas 10 a 12 (E11daSp), media móvil de los
+  pesos (E11daSm), pesos por clase en la entropía cruzada (E11daSw), término de Lovász-softmax (E11daSv), LoRA en las
+  capas 1 a 9 (E11daSl) y cabeza de 192 canales (E11daSh). Con la lr de E11daS (`lr_de`). Todos desactivados por
+  omisión: los experimentos anteriores conservan su huella y su trayectoria.
+- D-23 (después del cierre): los dos cambios que pasaron el cribado de D-22, juntos: E11daSep (escala y drop path,
+  frente a E11daSe en la validación) y sus versiones entrenadas con la cruda sobre E11daSr (E11daSer, E11daSepr). Con
+  la lr de E11daS (`lr_de`), sin código nuevo de entrenamiento: solo combinan campos de D-20 y D-22.
+- D-24 (después del cierre): DINOv3 ViT-B/16 con los pesos de timm («dinov3_vitb16_timm», con la conversión y la
+  compuerta de D-19) en lugar del ViT-S, sobre los dos modelos adoptados: E11daB (E11daS con el ViT-B; barre la lr,
+  porque la red cambia) y E11daBer (E11daSer con el ViT-B, con la lr de E11daB). Lo demás, como su referencia.
+- D-25 (después del cierre): E1aB, solo color con DINOv3 ViT-B/16: E11daB sin DeFM ni sumas, con su propio barrido
+  de lr. Es la referencia de solo color del ViT-B, como E1aS (D-21) lo fue del ViT-S.
+- D-26 (después del cierre): E11daS14, E11daS con DeFM ViT-S/14 congelado en lugar de DeFM ResNet-18 (`rasgos` =
+  «vits14», `rgbd.rasgos_defm_vit`). Sin barrido, con la lr de E11daS: pareado con él por semilla.
 - Entrenamiento con la profundidad rellenada (`depths`); en E5, E3cd, E4cd y E4cfd, el 30 % de las muestras sin
   profundidad; en E8, E2h y E9, huecos por muestra (`rgbd.huecos_entrenamiento`). En E11r, E3er y E4er (D-08),
   la profundidad cruda del sensor (`rawDepths`), con sus huecos reales: la máscara actúa al entrenar. La
@@ -58,6 +103,8 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aumento_color  # noqa: E402
+import maestros  # noqa: E402
 import nyuv2  # noqa: E402
 import procedencia  # noqa: E402
 import rgbd  # noqa: E402
@@ -71,7 +118,7 @@ class Exp:
     """Configuración de un experimento. Lo que no está aquí es común a todos (ver la cabecera)."""
     fusion: str
     entrenable: tuple = ()
-    aux: tuple = ()                 # pesos de la pérdida auxiliar que se barren (E7)
+    aux: tuple = ()                 # pesos que se barren: de la pérdida auxiliar (E7) o α de la destilación (D-16)
     fijo: str = None                # experto de color ya entrenado (E9)
     rasgos: str = "p3p4p5"
     codificador: bool | str = False     # True: suma W'·P4 a la entrada de la última etapa (E11); «mlca»: MLCA (D-07)
@@ -82,12 +129,30 @@ class Exp:
     gen_fallos: bool = False        # dropout y huecos con un generador propio (D-06)
     borde: bool = False             # la mejor lr no puede quedar en un extremo del barrido
     historico: bool = False         # entrenado antes de D-06: sus resultados no tienen huella
+    color: str = "evit_b1"          # codificador de color: EfficientViT-B1, o DINOv3 (D-13)
+    maestro: str = None             # D-16: destilación, con las etiquetas de este maestro (`maestros`); α en `aux`
+    temperatura: float = None       # D-16: temperatura de la destilación
+    lr_de: str = None               # D-16: al barrer `aux`, la lr es la elegida para este experimento (E7: E1u);
+                                    # D-18: sin `aux`, no hay barrido y se usa esa lr
+    aumento_color: bool = False     # D-18: aumento fotométrico del color al entrenar (`aumento_color`)
+    dropout_color: float = 0.0      # D-18: proporción de muestras sin color (nunca a la vez que sin profundidad)
+    escala: tuple = None            # D-22: escala del aumento, U(a, b); None: U(1, 1.5), sin relleno
+    drop_path: float = 0.0          # D-22: probabilidad de saltarse cada capa ajustada de DINOv3, por muestra
+    ema: float = 0.0                # D-22: media móvil de los pesos; se evalúa y se guarda el modelo promediado
+    pesos_clase: float = 0.0        # D-22: exponente de (mediana de frecuencias / frecuencia) en la entropía cruzada
+    lovasz: float = 0.0             # D-22: peso del término de Lovász-softmax
+    lora: int = 0                   # D-22: rango de LoRA en las capas congeladas de DINOv3
+    cabeza_ancho: int = 0           # D-22: anchura de la cabeza (0: la de EfficientViT-B1, 64, preentrenada)
     familia: str = ""
     que: str = ""
 
 
 _C = dict(rasgos="c3p4c5", gen_fallos=True, borde=True)          # familia corregida (D-06)
 _CE = dict(_C, codificador="mlca")                                 # MLCA en el codificador (D-07)
+_S = dict(_C, codificador=True, dropout=0.3, lr_de="E11daS", aumento_color=True, color="dinov3_vits16",
+          familia="receta D-22")                                   # E11daS con su lr, para las variantes de D-22
+_S23 = dict(_S, familia="receta D-23")                             # lo mismo, para las de D-23
+_B24 = dict(_S, lr_de="E11daB", color="dinov3_vitb16_timm", familia="ViT-B D-24")   # D-24: con el ViT-B y su lr
 EXPERIMENTOS = {
     # Diseño principal de la v3 (rasgos P3-P5 de la BiFPN: en 1/8 y 1/32 son constantes, D-05)
     "E1": Exp("rgb", historico=True, familia="principal v3", que="solo color"),
@@ -138,6 +203,101 @@ EXPERIMENTOS = {
                 familia="huecos reales D-08", que="E3ed entrenado con la cruda"),
     "E4er": Exp("concat", ("stage4",), mascara="binaria", dropout=0.3, huecos="cruda", **_CE,
                 familia="huecos reales D-08", que="E4ed entrenado con la cruda"),
+    # D-09 (después del cierre): solo profundidad, el simétrico de E1 y E1u. Rasgos C3/P4/C5 de DeFM; la cabeza de
+    # EfficientViT lee W·f_prof y el color no entra
+    "E0d": Exp("prof", **_C, familia="solo profundidad D-09", que="DeFM congelado + cabeza, sin color"),
+    "E0dr": Exp("prof", huecos="cruda", **_C, familia="solo profundidad D-09", que="E0d entrenado con la cruda"),
+    "E0du": Exp("prof", ("defm_layer4",), **_C, familia="solo profundidad D-09",
+                que="E0d + última etapa de DeFM ajustada"),
+    # D-12 (después del cierre): E11d con la última etapa de DeFM también ajustada, como en E0du
+    "E11du": Exp("concat", ("stage4", "defm_layer4"), rasgos="c3p4c5", codificador=True, dropout=0.3,
+                 gen_fallos=True, borde=True, familia="DeFM ajustado D-12", que="E11d + última etapa de DeFM ajustada"),
+    # D-13 (después del cierre): DINOv3 ViT-L/16 en lugar de EfficientViT-B1; su último cuarto hace de última etapa
+    # (se ajusta y lee W'·P4). Lo demás, como E11d: la cabeza, las sumas, el dropout y el entrenamiento
+    "E11dino": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                   color="dinov3_vitl16", familia="DINOv3 D-13", que="E11d con DINOv3 ViT-L/16 como codificador de color"),
+    "E1dino": Exp("rgb", ("stage4",), gen_fallos=True, borde=True, color="dinov3_vitl16", familia="DINOv3 D-13",
+                  que="solo color con DINOv3 ViT-L/16 (referencia opcional)"),
+    # D-16 (después del cierre): E11d destilado de un maestro; en `aux`, el peso α del maestro, que se barre con la lr
+    # elegida para E11d. Lo demás, como E11d: los mismos lotes, el mismo aumento y el mismo dropout por semilla
+    "E11dm": Exp("concat", ("stage4",), aux=(0.25, 0.5, 0.75), rasgos="c3p4c5", codificador=True, dropout=0.3,
+                 gen_fallos=True, borde=True, maestro="m2hmx", temperatura=2.0, lr_de="E11d",
+                 familia="destilación D-16", que="E11d destilado de M2H-MX-L (solo color)"),
+    "E11dg": Exp("concat", ("stage4",), aux=(0.25, 0.5, 0.75), rasgos="c3p4c5", codificador=True, dropout=0.3,
+                 gen_fallos=True, borde=True, maestro="gf", temperatura=2.0, lr_de="E11d",
+                 familia="destilación D-16", que="E11d destilado de GeminiFusion con la cruda (rama opcional)"),
+    # D-18 (después del cierre): factorial 2×2 con E11d, aumento del color × dropout del color, con la lr de E11d.
+    # Lo demás, como E11d: los mismos lotes, el mismo aumento geométrico y el mismo dropout de la profundidad
+    "E11da": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                 lr_de="E11d", aumento_color=True, familia="color D-18", que="E11d + aumento fotométrico del color"),
+    "E11dd": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                 lr_de="E11d", dropout_color=0.3, familia="color D-18", que="E11d + dropout del color 0.3"),
+    "E11dda": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                  lr_de="E11d", aumento_color=True, dropout_color=0.3, familia="color D-18",
+                  que="E11d + aumento y dropout del color"),
+    # D-19 (después del cierre): E11da con otro codificador de color. La lr se barre (la red cambia); lo demás, como
+    # E11da: los mismos lotes, el mismo aumento geométrico y del color y el mismo dropout de la profundidad
+    "E11daS": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                  aumento_color=True, color="dinov3_vits16", familia="codificador D-19",
+                  que="E11da con DINOv3 ViT-S/16 (pesos de timm) como codificador de color"),
+    "E11daB2": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                   aumento_color=True, color="evit_b2", familia="codificador D-19",
+                   que="E11da con EfficientViT-B2 y su cabeza (control de tamaño)"),
+    # D-19, ampliación: qué se ajusta dentro de E11daS. Sin barrido, con la lr elegida para E11daS: pareados con él
+    # por semilla (los mismos lotes, aumento y dropout). E11daSc: DINOv3 entero congelado. E11daSu: además del último
+    # cuarto de DINOv3, la última etapa de DeFM, como E11du (D-12)
+    "E11daSc": Exp("concat", (), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                   lr_de="E11daS", aumento_color=True, color="dinov3_vits16", familia="codificador D-19",
+                   que="E11daS con DINOv3 entero congelado"),
+    "E11daSu": Exp("concat", ("stage4", "defm_layer4"), rasgos="c3p4c5", codificador=True, dropout=0.3,
+                   gen_fallos=True, borde=True, lr_de="E11daS", aumento_color=True, color="dinov3_vits16",
+                   familia="codificador D-19", que="E11daS + última etapa de DeFM ajustada"),
+    # D-20 (después del cierre): factorial 2×2 con E11daS, entrenar con la cruda × dropout del color, con la lr de
+    # E11daS. Lo demás, como E11daS: los mismos lotes, aumento y dropout de la profundidad por semilla
+    "E11daSr": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, huecos="cruda",
+                   gen_fallos=True, borde=True, lr_de="E11daS", aumento_color=True, color="dinov3_vits16",
+                   familia="robustez D-20", que="E11daS entrenado con la cruda"),
+    "E11daSd": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                   lr_de="E11daS", aumento_color=True, dropout_color=0.3, color="dinov3_vits16",
+                   familia="robustez D-20", que="E11daS + dropout del color 0.3"),
+    "E11daSrd": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, huecos="cruda",
+                    gen_fallos=True, borde=True, lr_de="E11daS", aumento_color=True, dropout_color=0.3,
+                    color="dinov3_vits16", familia="robustez D-20",
+                    que="E11daS entrenado con la cruda + dropout del color 0.3"),
+    # D-21 (después del cierre): la referencia de solo color de E11daS, como E1u lo fue de E11d. Con su barrido de lr
+    "E1aS": Exp("rgb", ("stage4",), gen_fallos=True, borde=True, color="dinov3_vits16", aumento_color=True,
+                familia="solo color D-21", que="solo color con DINOv3 ViT-S/16 (E11daS sin la rama de profundidad)"),
+    # D-22 (después del cierre): siete cambios de receta sobre E11daS, uno por variante, con su lr
+    "E11daSe": Exp("concat", ("stage4",), escala=(0.5, 2.0), que="E11daS con escala U(0.5, 2.0) en el aumento", **_S),
+    "E11daSp": Exp("concat", ("stage4",), drop_path=0.1, que="E11daS con drop path 0.1 en las capas 10 a 12", **_S),
+    "E11daSm": Exp("concat", ("stage4",), ema=0.999, que="E11daS con media móvil de los pesos (0.999)", **_S),
+    "E11daSw": Exp("concat", ("stage4",), pesos_clase=0.5, que="E11daS con pesos por clase en la pérdida", **_S),
+    "E11daSv": Exp("concat", ("stage4",), lovasz=1.0, que="E11daS con término de Lovász-softmax", **_S),
+    "E11daSl": Exp("concat", ("stage4",), lora=8, que="E11daS con LoRA (rango 8) en las capas 1 a 9", **_S),
+    "E11daSh": Exp("concat", ("stage4",), cabeza_ancho=192, que="E11daS con cabeza de 192 canales", **_S),
+    # D-23 (después del cierre): la escala y el drop path juntos; sobre E11daS y sobre E11daSr (entrenado con la cruda)
+    "E11daSep": Exp("concat", ("stage4",), escala=(0.5, 2.0), drop_path=0.1,
+                    que="E11daS con escala U(0.5, 2.0) y drop path 0.1", **_S23),
+    "E11daSer": Exp("concat", ("stage4",), escala=(0.5, 2.0), huecos="cruda",
+                    que="E11daSr (entrenado con la cruda) con escala U(0.5, 2.0)", **_S23),
+    "E11daSepr": Exp("concat", ("stage4",), escala=(0.5, 2.0), drop_path=0.1, huecos="cruda",
+                     que="E11daSr (entrenado con la cruda) con escala U(0.5, 2.0) y drop path 0.1", **_S23),
+    # D-24 (después del cierre): DINOv3 ViT-B/16 (pesos de timm) en lugar del ViT-S, sobre E11daS y sobre E11daSer.
+    # E11daB barre la lr, como E11daS en D-19 (la red cambia); E11daBer usa la elegida para E11daB. Lo demás, como su
+    # referencia: los mismos lotes, aumento y dropout de la profundidad por semilla
+    "E11daB": Exp("concat", ("stage4",), rasgos="c3p4c5", codificador=True, dropout=0.3, gen_fallos=True, borde=True,
+                  aumento_color=True, color="dinov3_vitb16_timm", familia="ViT-B D-24",
+                  que="E11daS con DINOv3 ViT-B/16 (pesos de timm) en lugar del ViT-S"),
+    "E11daBer": Exp("concat", ("stage4",), escala=(0.5, 2.0), huecos="cruda",
+                    que="E11daSer con DINOv3 ViT-B/16: entrenado con la cruda y con escala U(0.5, 2.0)", **_B24),
+    # D-25 (después del cierre): la referencia de solo color de E11daB, como E1aS lo fue de E11daS. Con su barrido de lr
+    "E1aB": Exp("rgb", ("stage4",), gen_fallos=True, borde=True, color="dinov3_vitb16_timm", aumento_color=True,
+                familia="solo color D-25", que="solo color con DINOv3 ViT-B/16 (E11daB sin la rama de profundidad)"),
+    # D-26 (después del cierre): un extractor de profundidad mejor, DeFM ViT-S/14, en lugar de DeFM ResNet-18 sobre
+    # E11daS. Sin barrido, con la lr de E11daS: pareado con él por semilla (los mismos lotes, aumento y dropout)
+    "E11daS14": Exp("concat", ("stage4",), rasgos="vits14", codificador=True, dropout=0.3, gen_fallos=True,
+                    borde=True, lr_de="E11daS", aumento_color=True, color="dinov3_vits16", familia="profundidad D-26",
+                    que="E11daS con DeFM ViT-S/14 (congelado) en lugar de DeFM ResNet-18"),
 }
 # Diccionarios de la v3, derivados del registro (los usan los demás scripts)
 FUSION = {e: c.fusion for e, c in EXPERIMENTOS.items()}
@@ -152,6 +312,7 @@ BORDE = {e for e, c in EXPERIMENTOS.items() if c.borde}
 FACTOR_COD = 0.1            # lr de esas etapas = 0.1 × la de la cabeza
 LRS = (3e-4, 1e-3, 3e-3)
 ESCALA_LR = (1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2)
+ESCALA_ALFA = (0.1, 0.25, 0.5, 0.75, 0.9)       # D-16: la regla del extremo, aplicada a α
 DEV = os.environ.get("RGBD_DEV") or ("cuda" if torch.cuda.is_available() else "cpu")
 AMP = os.environ.get("RGBD_AMP", "1" if DEV.startswith("cuda") else "0") not in ("", "0")   # bf16
 IGNORAR = 255
@@ -178,18 +339,45 @@ def lote_a_gpu(datos, idx):
     return rgb, prof, et
 
 
-def aumentar(rgb, prof, et, gen):
+def aumentar(rgb, prof, et, gen, extra=None, escala=None):
+    """Escala U(1, 1.5), recorte aleatorio del tamaño original y volteo horizontal. `extra` (D-16): los logits del
+    maestro a menor resolución (B,C,h/r,w/r); se llevan al mismo cuadro (ampliados con la misma escala, el mismo
+    recorte y el mismo volteo) y vuelven a h/r × w/r con el promedio de bloques de r×r. No consume el generador: con
+    y sin `extra`, lo demás sale idéntico.
+
+    `escala` (D-22): U(a, b) en lugar de U(1, 1.5). Con una escala menor que 1 la imagen no llena el cuadro: se pega
+    en una posición al azar y lo demás es relleno (color medio, profundidad 0, etiqueta ignorada). Devuelve entonces un
+    cuarto tensor, la máscara del relleno (B,1,h,w). Consume el generador igual que sin `escala`."""
     b, _, h, w = rgb.shape
-    s = 1 + 0.5 * torch.rand(1, generator=gen).item()
+    u = torch.rand(1, generator=gen).item()
+    s = 1 + 0.5 * u if escala is None else escala[0] + (escala[1] - escala[0]) * u
     H, W = round(h * s), round(w * s)
     rgb = F.interpolate(rgb.float(), (H, W), mode="bilinear", align_corners=False)
     prof = F.interpolate(prof, (H, W), mode="nearest")
     et = F.interpolate(et[:, None].float(), (H, W), mode="nearest")[:, 0].long()
-    sal = [], [], []
+    if escala is not None and extra is not None:
+        raise ValueError("`escala` no admite las etiquetas de un maestro")
+    sal = tuple([] for _ in range(3 if extra is None and escala is None else 4))
     for i in range(b):
-        y = torch.randint(0, H - h + 1, (1,), generator=gen).item()
-        x = torch.randint(0, W - w + 1, (1,), generator=gen).item()
-        t = [rgb[i, :, y:y + h, x:x + w], prof[i, :, y:y + h, x:x + w], et[i, y:y + h, x:x + w]]
+        y = torch.randint(0, abs(H - h) + 1, (1,), generator=gen).item()
+        x = torch.randint(0, abs(W - w) + 1, (1,), generator=gen).item()
+        if H >= h and W >= w:
+            t = [rgb[i, :, y:y + h, x:x + w], prof[i, :, y:y + h, x:x + w], et[i, y:y + h, x:x + w]]
+            if escala is not None:
+                t.append(torch.zeros(1, h, w, dtype=torch.bool, device=rgb.device))
+        else:                                       # D-22: escala < 1; la imagen, pegada en (y, x) de un cuadro de relleno
+            t = [(255 * sg.MEAN.to(rgb.device))[0].expand(3, h, w).clone(),
+                 torch.zeros(1, h, w, dtype=prof.dtype, device=prof.device),
+                 torch.full((h, w), IGNORAR, dtype=et.dtype, device=et.device),
+                 torch.ones(1, h, w, dtype=torch.bool, device=rgb.device)]
+            t[0][:, y:y + H, x:x + W] = rgb[i]
+            t[1][:, y:y + H, x:x + W] = prof[i]
+            t[2][y:y + H, x:x + W] = et[i]
+            t[3][:, y:y + H, x:x + W] = False
+        if extra is not None:                       # una muestra a la vez: el cuadro ampliado de 40 canales es grande
+            r = h // extra.shape[-2]
+            e = F.interpolate(extra[i:i + 1].float(), (H, W), mode="bilinear", align_corners=False)
+            t.append(F.avg_pool2d(e[:, :, y:y + h, x:x + w], r)[0])
         if torch.rand(1, generator=gen).item() < 0.5:
             t = [z.flip(-1) for z in t]
         for lista, z in zip(sal, t):
@@ -201,12 +389,46 @@ def normalizar_rgb(rgb):
     return (rgb.float() / 255 - sg.MEAN.to(rgb.device)) / sg.STD.to(rgb.device)
 
 
-def ce(lg, et):
-    """Entropía cruzada a la resolución de la etiqueta; 0 si el lote no tiene ningún píxel etiquetado."""
+def ce(lg, et, peso=None):
+    """Entropía cruzada a la resolución de la etiqueta; 0 si el lote no tiene ningún píxel etiquetado. `peso` (D-22):
+    un peso por clase."""
     if not (et != IGNORAR).any():
         return lg.sum() * 0
     lg = F.interpolate(lg.float(), et.shape[-2:], mode="bilinear", align_corners=False)
-    return F.cross_entropy(lg, et, ignore_index=IGNORAR)
+    return F.cross_entropy(lg, et, weight=peso, ignore_index=IGNORAR)
+
+
+def pesos_de_clase(datos, posiciones, exponente):
+    """D-22: (mediana de las frecuencias / frecuencia de la clase)^exponente para las 40 clases, con los píxeles
+    etiquetados de las imágenes de `posiciones`. Una clase que no aparece queda con peso 1."""
+    n = np.zeros(41, np.int64)
+    for i in posiciones:
+        n += np.bincount(np.asarray(datos["etiqueta"][int(i)]).ravel(), minlength=41)[:41]
+    f = n[1:] / max(n[1:].sum(), 1)
+    return np.where(f > 0, (np.median(f[f > 0]) / np.maximum(f, 1e-12)) ** exponente, 1.0).astype(np.float32)
+
+
+def lovasz_softmax(lg, et):
+    """D-22: Lovász-softmax (Berman, Triki y Blaschko, CVPR 2018) sobre las clases presentes en el lote, a la
+    resolución de los logits: la etiqueta de cada celda es la de su píxel central. 0 si no hay ninguno etiquetado."""
+    r = et.shape[-1] // lg.shape[-1]
+    e = et[:, r // 2::r, r // 2::r].reshape(-1)
+    p = lg.float().softmax(1).permute(0, 2, 3, 1).reshape(-1, lg.shape[1])
+    ok = e != IGNORAR
+    if not ok.any():
+        return lg.sum() * 0
+    p, e = p[ok], e[ok]
+    perdidas = []
+    for c in e.unique():
+        fg = (e == c).float()
+        error, orden = torch.sort((fg - p[:, c]).abs(), descending=True)
+        fg = fg[orden]
+        inter = fg.sum() - fg.cumsum(0)
+        union = fg.sum() + (1 - fg).cumsum(0)
+        jac = 1 - inter / union
+        jac = torch.cat([jac[:1], jac[1:] - jac[:-1]])          # gradiente de la extensión de Lovász
+        perdidas.append(torch.dot(error, jac))
+    return torch.stack(perdidas).mean()
 
 
 def perdida_prof(pred, prof):
@@ -226,9 +448,11 @@ def perdida_prof(pred, prof):
 
 def construir(exp):
     c = EXPERIMENTOS[exp]
-    return rgbd.RGBD(c.fusion, entrenable=c.entrenable, aux_prof=bool(c.aux), experto_fijo=c.fijo is not None,
+    return rgbd.RGBD(c.fusion, entrenable=c.entrenable, aux_prof=bool(c.aux) and not c.maestro,
+                     experto_fijo=c.fijo is not None,
                      rasgos_prof=c.rasgos, codificador=c.codificador, mascara=c.mascara,
-                     umbral=c.umbral).to(DEV)
+                     umbral=c.umbral, color=c.color, drop_path=c.drop_path, lora=c.lora,
+                     cabeza_ancho=c.cabeza_ancho).to(DEV)
 
 
 def huella(exp, lr, semilla, epocas, lote, validacion, humo, aux, derivado_de=None):
@@ -236,10 +460,24 @@ def huella(exp, lr, semilla, epocas, lote, validacion, humo, aux, derivado_de=No
     c = dataclasses.asdict(EXPERIMENTOS[exp])
     for k in ("familia", "que", "historico", "borde"):
         c.pop(k)
+    if c["color"] == "evit_b1":         # D-13: los experimentos anteriores conservan su huella
+        c.pop("color")
+    for k in ("maestro", "temperatura", "lr_de"):      # D-16: lo mismo
+        if c[k] is None:
+            c.pop(k)
+    for k, defecto in (("aumento_color", False), ("dropout_color", 0.0)):     # D-18: lo mismo
+        if c[k] == defecto:
+            c.pop(k)
+    for k, defecto in (("escala", None), ("drop_path", 0.0), ("ema", 0.0), ("pesos_clase", 0.0), ("lovasz", 0.0),
+                       ("lora", 0), ("cabeza_ancho", 0)):                     # D-22: lo mismo
+        if c[k] == defecto:
+            c.pop(k)
     clave = {"exp": exp, "config": c, "lr": lr, "semilla": semilla, "epocas": epocas, "lote": lote,
              "validacion": validacion, "humo": humo, "aux": aux, "protocolo": PROTOCOLO,
              "datos": "sinteticos" if nyuv2.sinteticos_activos() else "nyuv2", "sin_pesos": procedencia.sin_pesos(),
              "derivado_de": derivado_de}
+    if EXPERIMENTOS[exp].maestro:       # D-16: si se regeneran las etiquetas del maestro, la corrida es otra
+        clave["maestro_sha256"] = maestros.info(EXPERIMENTOS[exp].maestro)["sha256"]
     return hashlib.sha256(json.dumps(clave, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -278,18 +516,21 @@ def cargar(carpeta, exp=None):
     modelo = construir(exp or out["exp"])
     origen = carpeta / "cabeza.pt" if (carpeta / "cabeza.pt").exists() else RUNS / out["derivado_de"] / "cabeza.pt"
     info = modelo.load_state_dict(torch.load(origen, map_location=DEV, weights_only=True), strict=False)
-    assert not info.unexpected_keys and all(k.startswith(("evit.backbone", "defm")) for k in info.missing_keys)
+    assert not info.unexpected_keys and all(k.startswith(CONGELADOS) for k in info.missing_keys)
     return modelo, out
 
 
+CONGELADOS = ("evit.backbone", "defm", "dino.")     # codificadores: de ellos solo se guarda lo que se ajusta
+
+
 def _guardables(modelo, nombres):
-    return {k: v for k, v in modelo.state_dict().items()
-            if not k.startswith(("evit.backbone", "defm")) or k in nombres}
+    return {k: v for k, v in modelo.state_dict().items() if not k.startswith(CONGELADOS) or k in nombres}
 
 
-def evaluar(modelo, datos, posiciones, condiciones, lote=4, por_imagen=None):
+def evaluar(modelo, datos, posiciones, condiciones, lote=4, por_imagen=None, sin_color=False):
     """mIoU por condición. Las condiciones son deterministas por imagen (semilla = índice en el split). Con
-    `por_imagen` (un dict), guarda ahí la intersección y la unión por imagen y clase de cada condición."""
+    `por_imagen` (un dict), guarda ahí la intersección y la unión por imagen y clase de cada condición. Con
+    `sin_color` (D-18), la entrada de color normalizada es 0, como en el dropout del color."""
     modelo.eval()
     res = {}
     for cond in condiciones:
@@ -302,7 +543,8 @@ def evaluar(modelo, datos, posiciones, condiciones, lote=4, por_imagen=None):
             prof = torch.from_numpy(np.stack([p for p, _ in pv])).to(DEV)[:, None]
             valida = torch.from_numpy(np.stack([v for _, v in pv])).to(DEV)[:, None]
             with torch.no_grad(), autocast():
-                lg = modelo(normalizar_rgb(rgb), prof, valida)
+                x = normalizar_rgb(rgb)
+                lg = modelo(torch.zeros_like(x) if sin_color else x, prof, valida)
             pred = F.interpolate(lg.float(), et.shape[-2:], mode="bilinear", align_corners=False).argmax(1)
             for j in range(len(idx)):
                 m = et[j] != IGNORAR
@@ -365,9 +607,19 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
     gen = torch.Generator().manual_seed(semilla)
     # D-06: dropout y huecos con su propio generador, para que no cambien el orden de los datos ni el aumento
     gen_f = torch.Generator().manual_seed(semilla + 1_000_003) if cfg.gen_fallos else gen
+    # D-18: el aumento del color, con el suyo: no cambia nada de lo que consumen `gen` y `gen_f`
+    gen_c = torch.Generator().manual_seed(semilla + 2_000_003) if cfg.aumento_color else None
+    if cfg.dropout_color and not (cfg.gen_fallos and cfg.dropout and cfg.dropout + cfg.dropout_color <= 1):
+        raise ValueError("el dropout del color sale del número al azar del dropout de la profundidad")
+    # D-22: el drop path, con su generador: no cambia nada de lo que consumen los otros
+    gen_dp = torch.Generator().manual_seed(semilla + 3_000_003) if cfg.drop_path else None
+    if cfg.escala is not None and cfg.maestro:
+        raise ValueError("la escala de D-22 no admite un maestro")
     tr_datos = nyuv2.cache("entrenamiento")
     # D-08: con «cruda», los lotes de entrenamiento traen la profundidad del sensor; la evaluación no cambia
     datos_ent = dict(tr_datos, prof=tr_datos["cruda"]) if cfg.huecos == "cruda" else tr_datos
+    # D-16: los logits del maestro sobre las imágenes de entrenamiento (memmap, en el orden del split)
+    maestro = maestros.logits(cfg.maestro) if cfg.maestro else None
     if validacion:
         pos_tr, pos_ev = nyuv2.validacion_por_escenas()
         ev_datos, condiciones = tr_datos, ["completa"]
@@ -379,13 +631,19 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
         epocas, pos_ev = 1, pos_ev[:20]
 
     modelo = construir(exp)
+    modelo.gen_dp = gen_dp
+    # D-22: pesos por clase, con las imágenes con las que se entrena
+    pesos = (torch.from_numpy(pesos_de_clase(tr_datos, pos_tr, cfg.pesos_clase)).to(DEV)
+             if cfg.pesos_clase else None)
     experto = None
     if exp in FIJO:
         experto = experto_de(exp, semilla, validacion)
         modelo.fijar_experto(torch.load(experto / "cabeza.pt", map_location=DEV, weights_only=True))
     nombres = [n for n, p in modelo.named_parameters() if p.requires_grad]
-    cod = [p for n, p in modelo.named_parameters() if p.requires_grad and n.startswith("evit.backbone")]
-    resto = [p for n, p in modelo.named_parameters() if p.requires_grad and not n.startswith("evit.backbone")]
+    # D-09, D-12: la etapa de DeFM de E0du y E11du, misma lr reducida; D-13: el último cuarto de DINOv3, también
+    codificadores = ("evit.backbone", "defm.", "dino.")
+    cod = [p for n, p in modelo.named_parameters() if p.requires_grad and n.startswith(codificadores)]
+    resto = [p for n, p in modelo.named_parameters() if p.requires_grad and not n.startswith(codificadores)]
     grupos = [{"params": resto}] + ([{"params": cod, "lr": lr * FACTOR_COD}] if cod else [])
     opt = torch.optim.AdamW(grupos, lr=lr, weight_decay=0.01)
     pasos_ep = len(pos_tr) // lote
@@ -396,7 +654,11 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
         opt, lambda t: min(1.0, (t + 1) / 100) * (1 - min(t, total - 1) / total) ** 0.9)
     print(f"{nombre}: {sum(p.numel() for p in modelo.entrenables()) / 1e6:.2f} M entrenables "
           f"({sum(p.numel() for p in cod) / 1e6:.2f} M del codificador), {total} pasos, huella {h}", flush=True)
+    if DEV.startswith("cuda"):
+        torch.cuda.reset_peak_memory_stats()
 
+    # D-22: media móvil de los pesos que se entrenan; al final se evalúa y se guarda el modelo promediado
+    ema = {n: p.detach().clone() for n, p in modelo.named_parameters() if p.requires_grad} if cfg.ema else None
     paso, historial, orden, k0, t_previo = 0, [], None, 0, 0.0
     ruta_estado = salida / "estado.pt"
     if ruta_estado.exists():                                # reanudar (D-06)
@@ -408,18 +670,30 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
         opt.load_state_dict(e["opt"]); sched.load_state_dict(e["sched"])
         paso, historial, orden, k0, t_previo = e["paso"], e["historial"], e["orden"], e["k"], e["segundos"]
         gen.set_state(e["gen"]); gen_f.set_state(e["gen_f"])
+        if gen_c is not None:
+            gen_c.set_state(e["gen_c"])
+        if gen_dp is not None:                      # D-22
+            gen_dp.set_state(e["gen_dp"])
+        if ema is not None:
+            ema = {k: v.to(DEV) for k, v in e["ema"].items()}
         torch.set_rng_state(e["torch"]); np.random.set_state(e["numpy"]); random.setstate(e["random"])
         if torch.cuda.is_available() and e.get("cuda") is not None:
             torch.cuda.set_rng_state_all(e["cuda"])
         print(f"  reanudada en el paso {paso}/{total}", flush=True)
 
     def guardar_estado():
-        _escribir(ruta_estado, {
-            "huella": h, "modelo": {k: v.cpu() for k, v in _guardables(modelo, nombres).items()},
-            "opt": opt.state_dict(), "sched": sched.state_dict(), "paso": paso, "historial": historial,
-            "orden": orden, "k": k_sig, "segundos": t_previo + time.time() - t0, "gen": gen.get_state(),
-            "gen_f": gen_f.get_state(), "torch": torch.get_rng_state(), "numpy": np.random.get_state(),
-            "random": random.getstate(), "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None})
+        e = {"huella": h, "modelo": {k: v.cpu() for k, v in _guardables(modelo, nombres).items()},
+             "opt": opt.state_dict(), "sched": sched.state_dict(), "paso": paso, "historial": historial,
+             "orden": orden, "k": k_sig, "segundos": t_previo + time.time() - t0, "gen": gen.get_state(),
+             "gen_f": gen_f.get_state(), "torch": torch.get_rng_state(), "numpy": np.random.get_state(),
+             "random": random.getstate(), "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None}
+        if gen_c is not None:                       # D-18
+            e["gen_c"] = gen_c.get_state()
+        if gen_dp is not None:                      # D-22
+            e["gen_dp"] = gen_dp.get_state()
+        if ema is not None:
+            e["ema"] = {k: v.cpu() for k, v in ema.items()}
+        _escribir(ruta_estado, e)
 
     t0 = time.time()
     modelo.train()
@@ -427,15 +701,38 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
         if orden is None:
             orden, k0 = pos_tr[torch.randperm(len(pos_tr), generator=gen).numpy()], 0
         for k in range(k0, len(orden) - lote + 1, lote):
-            rgb, prof, et = aumentar(*lote_a_gpu(datos_ent, orden[k:k + lote]), gen)
+            idx = orden[k:k + lote]
+            relleno = None
+            if maestro is None and cfg.escala is not None:      # D-22: con la máscara de lo que queda fuera
+                rgb, prof, et, relleno = aumentar(*lote_a_gpu(datos_ent, idx), gen, escala=cfg.escala)
+            elif maestro is None:
+                rgb, prof, et = aumentar(*lote_a_gpu(datos_ent, idx), gen)
+            else:       # D-16: los logits del maestro en el orden del lote (lote_a_gpu ordena los índices)
+                tl = torch.from_numpy(np.asarray(maestro[np.sort(idx)], dtype=np.float32)).to(DEV)
+                rgb, prof, et, tl = aumentar(*lote_a_gpu(datos_ent, idx), gen, extra=tl)
+            if cfg.aumento_color:                   # D-18: antes de normalizar; no toca la profundidad ni la etiqueta
+                rgb = aumento_color.distorsion_fotometrica(rgb, gen_c)
+            if relleno is not None:                 # D-22: el relleno, del color medio también después del aumento
+                rgb = torch.where(relleno, (255 * sg.MEAN).to(rgb), rgb)
+            sin_color = None
             if cfg.dropout:                         # la muestra pierde toda la profundidad, como «sin»
-                quita = torch.rand(len(prof), generator=gen_f) < cfg.dropout
+                u = torch.rand(len(prof), generator=gen_f)
+                quita = u < cfg.dropout
                 prof = torch.where(quita.to(DEV)[:, None, None, None], torch.zeros_like(prof), prof)
+                if cfg.dropout_color:               # D-18: del mismo u; nunca sin color y sin profundidad a la vez
+                    sin_color = (u >= cfg.dropout) & (u < cfg.dropout + cfg.dropout_color)
             if cfg.huecos is True:
                 prof = rgbd.huecos_entrenamiento(prof, gen_f)
             with autocast():
-                sal = modelo(normalizar_rgb(rgb), prof / 1e3, prof > 0, todo=True)
-            perdida = ce(sal["seg"], et)
+                x_rgb = normalizar_rgb(rgb)
+                if sin_color is not None:
+                    x_rgb = torch.where(sin_color.to(DEV)[:, None, None, None], torch.zeros_like(x_rgb), x_rgb)
+                sal = modelo(x_rgb, prof / 1e3, prof > 0, todo=True)
+            perdida = ce(sal["seg"], et, pesos)
+            if cfg.lovasz:              # D-22
+                perdida = perdida + cfg.lovasz * lovasz_softmax(sal["seg"], et)
+            if maestro is not None:     # D-16: destilación; con α = 0, exactamente la pérdida de E11d
+                perdida = (1 - aux) * perdida + aux * maestros.perdida(sal["seg"], tl, cfg.temperatura)
             if "rgb" in sal:      # E8: cada experto con su pérdida; el de profundidad, solo donde hay medida
                 et_fus = torch.where(prof[:, 0] > 0, et, torch.full_like(et, IGNORAR))
                 if exp in FIJO:   # E9: el experto de color no se entrena
@@ -449,6 +746,12 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
             opt.zero_grad(set_to_none=True)
             perdida.backward()
             opt.step(); sched.step(); paso += 1
+            if ema is not None:         # D-22: al principio pesa más el modelo actual
+                d = min(cfg.ema, paso / (paso + 10))
+                with torch.no_grad():
+                    for n_, p_ in modelo.named_parameters():
+                        if n_ in ema:
+                            ema[n_].lerp_(p_.detach(), 1 - d)
             historial.append(float(perdida))
             k_sig = k + lote
             if paso % pasos_ep == 0 or paso == total:
@@ -463,6 +766,14 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
         orden, k0 = None, 0
 
     t_ent = t_previo + time.time() - t0
+    sin_ema = None
+    if ema is not None:                 # D-22: el modelo sin promediar, solo como referencia; después, el promediado
+        r0 = evaluar(modelo, ev_datos, pos_ev, ["completa"])["completa"]
+        sin_ema = {"completa": {"miou": r0["miou"], "acc_pixel": r0["acc_pixel"]}}
+        with torch.no_grad():
+            for n_, p_ in modelo.named_parameters():
+                if n_ in ema:
+                    p_.copy_(ema[n_])
     por_imagen = None if validacion else {}
     res = evaluar(modelo, ev_datos, pos_ev, condiciones, por_imagen=por_imagen)
     out = {"exp": exp, "fusion": cfg.fusion, "lr": lr, "semilla": semilla, "epocas": epocas, "lote": lote,
@@ -470,17 +781,29 @@ def _entrenar(exp, cfg, lr, semilla, epocas, lote, validacion, humo, aux, nombre
            "perdida_final": float(np.mean(historial[-pasos_ep:])), "clases": nyuv2.clases40()[1:],
            "evaluado_en": "validación por escenas" if validacion else "test oficial (654)", "resultados": res,
            "huella": h, "config": dataclasses.asdict(cfg), "protocolo": PROTOCOLO, "dispositivo": DEV, "bf16": AMP,
+           "memoria_gpu_gb": torch.cuda.max_memory_allocated() / 2 ** 30 if DEV.startswith("cuda") else None,
            "entorno": procedencia.entorno()}
     if aux is not None:
         out["aux"] = aux
+    if sin_ema is not None:             # D-22
+        out["sin_media_movil"] = sin_ema
+    if cfg.maestro:                     # D-16: qué etiquetas se usaron (α es `aux`)
+        im = maestros.info(cfg.maestro)
+        out["maestro"] = {"nombre": cfg.maestro, "sha256": im["sha256"], "temperatura": cfg.temperatura,
+                          "modelo": im.get("modelo"), "miou_entrenamiento": im.get("miou_entrenamiento")}
     if cfg.entrenable:
         out["entrenable"] = list(cfg.entrenable)
     if experto is not None:
         out["experto"] = experto.name
-    torch.save(_guardables(modelo, nombres), salida / "cabeza.pt")
+    # D-13: por espacio en disco (estado.pt de E11dino ~0.9 GB, cabeza.pt ~0.3 GB); D-19: también E11daS y E11daB2
+    pesado = cfg.color != "evit_b1"
+    if not (validacion and pesado):
+        torch.save(_guardables(modelo, nombres), salida / "cabeza.pt")
     if por_imagen:
         np.savez_compressed(salida / "por_imagen.npz", indices=np.asarray(pos_ev), **por_imagen)
     _escribir(salida / "resultado.json", out)       # el último: su presencia marca la corrida como terminada
+    if pesado:
+        ruta_estado.unlink(missing_ok=True)
     print("  " + "  ".join(f"{c} {r['miou']:.2f}" for c, r in res.items()), flush=True)
     return out
 
@@ -502,30 +825,47 @@ def elegida(exp):
     return max(claves, key=val.get), val
 
 
-def completo(exp, **kw):
+def completo(exp, semillas=3, **kw):
     """Barrido en la validación por escenas, elección y 3 semillas en el test. En E7 la lr es la elegida para E1u
-    y lo que se barre es el peso de la pérdida auxiliar."""
+    y lo que se barre es el peso de la pérdida auxiliar; en los destilados de D-16, la lr es la elegida para
+    `lr_de` (E11d) y lo que se barre es α. Con `semillas` < 3 se detiene antes (D-13: la cola de E11dino para
+    después de la semilla 0; al relanzar sin el límite, completa las que faltan)."""
+    cfg = EXPERIMENTOS[exp]
+    if cfg.lr_de and exp not in AUX:    # D-18: sin barrido, con la lr elegida para `lr_de`
+        (lr, _), _ = elegida(cfg.lr_de)
+        print(f"{exp}: sin barrido, lr {lr:g} (la elegida para {cfg.lr_de})", flush=True)
+        for s in range(semillas):
+            entrenar(exp, lr, s, **kw)
+        return
     if exp in AUX:
-        (lr, _), _ = elegida("E1u")
+        (lr, _), _ = elegida(cfg.lr_de or "E1u")
         opciones = [(lr, a) for a in AUX[exp]]
     else:
         opciones = [(lr, None) for lr in LRS]
     for lr, a in opciones:
         entrenar(exp, lr, 0, validacion=True, aux=a, **kw)
-    while exp in BORDE:                 # D-05: la mejor lr no puede quedar en un extremo del barrido
-        (lr, _), val = elegida(exp)
-        probadas, i = sorted(l for l, _ in val), ESCALA_LR.index(lr)
-        if lr == probadas[-1] and i + 1 < len(ESCALA_LR):
-            entrenar(exp, ESCALA_LR[i + 1], 0, validacion=True, **kw)
-        elif lr == probadas[0] and i > 0:
-            entrenar(exp, ESCALA_LR[i - 1], 0, validacion=True, **kw)
+    while exp in BORDE:                 # D-05: la mejor lr no puede quedar en un extremo del barrido (D-16: α)
+        (lr, a), val = elegida(exp)
+        if cfg.maestro:
+            escala, x, probadas = ESCALA_ALFA, a, sorted(v for _, v in val)
+        else:
+            escala, x, probadas = ESCALA_LR, lr, sorted(l for l, _ in val)
+        i = escala.index(x)
+        if x == probadas[-1] and i + 1 < len(escala):
+            sig = escala[i + 1]
+        elif x == probadas[0] and i > 0:
+            sig = escala[i - 1]
         else:
             break
+        if cfg.maestro:
+            entrenar(exp, lr, 0, validacion=True, aux=sig, **kw)
+        else:
+            entrenar(exp, sig, 0, validacion=True, **kw)
     (lr, a), val = elegida(exp)
     print(f"{exp}: validación " + ", ".join(f"lr {l:g}{'' if x is None else f' aux {x:g}'}: {v:.2f}"
                                             for (l, x), v in sorted(val.items(), key=str)), flush=True)
     print(f"{exp}: elegida lr {lr:g}" + ("" if a is None else f", aux {a:g}"), flush=True)
-    for s in range(3):
+    for s in range(semillas):
         entrenar(exp, lr, s, aux=a, **kw)
 
 
@@ -625,6 +965,8 @@ def main(argv=None):
     ap.add_argument("--reevaluar", action="store_true")
     ap.add_argument("--listar", action="store_true")
     ap.add_argument("--guardar-cada", type=int, default=500)
+    ap.add_argument("--semillas", type=int, default=3, choices=(0, 1, 2, 3),
+                    help="con --completo (D-13); 0: solo el barrido de la lr (D-24)")
     a = ap.parse_args(argv)
     kw = {"guardar_cada": a.guardar_cada}
     if a.listar:
@@ -635,11 +977,14 @@ def main(argv=None):
     elif a.derivar:
         derivar(*a.derivar)
     elif a.humo is not None:
-        for exp in a.humo or [e for e in FUSION if e not in FIJO]:
+        # sin nombres, todos menos E9, los de DINOv3 (D-13: sus pesos se descargan con una cuenta autorizada) y los
+        # destilados (D-16: necesitan antes las etiquetas del maestro)
+        for exp in a.humo or [e for e in FUSION if e not in FIJO and EXPERIMENTOS[e].color == "evit_b1"
+                              and not EXPERIMENTOS[e].maestro]:
             entrenar(exp, 1e-3, 0, humo=True, **kw)
     elif a.completo:
         for exp in a.completo:
-            completo(exp, **kw)
+            completo(exp, semillas=a.semillas, **kw)
     elif a.barrido:
         for lr in LRS:
             entrenar(a.barrido, lr, 0, epocas=a.epocas, validacion=True, **kw)

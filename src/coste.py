@@ -4,6 +4,7 @@
     python src/coste.py                          # en la GPU del equipo: bf16, lote 1, 480×640
     RGBD_SIN_PESOS=1 python src/coste.py --dispositivo cpu --precision fp32   # lo que se pudo medir al preparar D-06
     python src/coste.py --exps E1u E10 E11 E11d E4e E4ed --sufijo _d07       # sin pisar la tabla anterior
+    RGBD_SIN_PESOS=1 python src/coste.py --exps E11d E11da E11daS E11daB2 --sufijo _d19_sin_pesos            # D-19
 
 Para cada experimento: parámetros totales y entrenables; FLOPs por pasada (contados por
 `torch.utils.flop_counter.FlopCounterMode`, que cuenta 2 FLOPs por multiplicación-suma en convoluciones y
@@ -33,7 +34,9 @@ import entrenar_rgbd as E  # noqa: E402
 
 EXPS = ("E1", "E2", "E4", "E5", "E2c", "E3c", "E4c", "E3cd", "E4cd", "E1u", "E2u", "E10", "E11", "E11d", "E4e",
         "E4ed")
-GRUPOS = {"color": ("evit.backbone",), "defm": ("defm",), "fusion": ("fus", "fus_cod"), "cabeza": ("evit.head",)}
+# D-19: DINOv3 y sus adaptadores cuentan como codificador de color (en la tabla de D-13 esa columna salió en 0)
+GRUPOS = {"color": ("evit.backbone", "dino", "adapt"), "defm": ("defm",), "fusion": ("fus", "fus_cod"),
+          "cabeza": ("evit.head",)}
 
 
 def _de(nombre, prefijos):

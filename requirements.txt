@@ -14,7 +14,11 @@ nbformat==5.10.4
 ipykernel==7.3.0
 tqdm==4.70.0
 PyYAML==6.0.3
-pytest==9.2.0      # pruebas (D-06)
+pytest==9.1.1      # pruebas
 pandas==3.0.5      # cuaderno 12 (D-07)
+transformers==4.57.6            # la red de DINOv3 (los pesos, los de timm; ver src/dinov3_timm.py)
+safetensors==0.8.0              # pesos de DINOv3
+opencv-python-headless==5.0.0.93   # color degradado (D-17) y evaluación de los modelos publicados
 # DeFM: código en leggedrobotics/defm@4849a368d669ae5d34bcd612fa3620f0e8a7ab83 (src/procedencia.py)
 # EfficientViT: third_party/efficientvit en de7d773
+# Opcional, solo para comprobaciones: timm==1.0.30 (compuerta de la conversión de DINOv3) y scikit-image==0.26.0 (pruebas).
